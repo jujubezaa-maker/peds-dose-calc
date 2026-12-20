@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PedsDose & IV Fluid Pro — ระบบคำนวณและผสมยาเด็ก (Visual Simulation Edition)</title>
+  <meta name="description" content="ระบบคำนวณขนาดยาเด็ก ปริมาณดูดยาฉีด และการผสมสารน้ำเกลือแร่ NaCl พร้อมภาพจำลองขวดน้ำเกลือและหลอดฉีดยาเสมือนจริง">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toastMessage">
+    <span>✅</span>
+    <span id="toastText">คัดลอกเรียบร้อยแล้ว</span>
+  </div>
+
+  <!-- STICKY QUICK RESULT BAR (MOBILE / TABLET) -->
+  <div id="mobileQuickBar" class="mobile-quick-bar" onclick="scrollToActiveResult()" role="button" tabindex="0" aria-label="ดูผลคำนวณ">
+    <div id="mobileQuickText" class="mobile-quick-text">💉 ดูดยา — mL</div>
+    <span class="mobile-quick-btn">ดูผล ⬇</span>
+  </div>
+
+  <!-- APP HEADER -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-title">
+        <div class="brand-icon-box">💉</div>
+        <div class="brand-text">
+          <h1>
+            PedsDose & IV Fluid Pro
+            <span class="version-tag">v9.1</span>
+          </h1>
+          <p>ระบบคำนวณและผสมยาเด็ก การเตรียมสารน้ำเกลือแร่ NaCl พร้อมภาพจำลองเสมือนจริง</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <label class="global-weight-chip" title="น้ำหนักผู้ป่วย ใช้ในทุกโหมด (รวมการคำนวณ GIR)">
+          <span>👶 น้ำหนัก</span>
+          <input type="number" id="globalWeightInput" min="0.5" max="150" step="0.1" value="10" aria-label="น้ำหนักผู้ป่วย (kg)">
+          <span>kg</span>
+        </label>
+        <button class="btn-header-action" onclick="openHelpModal()">
+          <span>📖</span>
+          <span>คู่มือใช้งาน</span>
+        </button>
+        <button class="btn-header-action primary" onclick="openSmartAddModal()">
+          <span>➕</span>
+          <span>เพิ่มยา/สารน้ำ</span>
+        </button>
+        <button id="themeToggleBtn" class="btn-header-action" aria-label="สลับธีม สว่าง/มืด">
+          ☀️ <span>สว่าง</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TOP MODE SWITCHER -->
+  <nav class="mode-nav-bar">
+    <div class="mode-nav-inner" style="grid-template-columns: repeat(2, 1fr);">
+      <button id="btnMode2" class="mode-tab-btn active" onclick="switchMode(2)">
+        <span class="mode-icon">🧪</span>
+        <div>
+          <span class="mode-title">เตรียมยาฉีดจาก Order</span>
+          <span class="mode-sub">23 โปรโตคอลคู่มือวอร์ด &amp; Syringe Driver</span>
+        </div>
+      </button>
+
+      <button id="btnMode3" class="mode-tab-btn" onclick="switchMode(3)">
+        <span class="mode-icon">⚡</span>
+        <div>
+          <span class="mode-title">ผสมสารน้ำ (ขวดจำลอง)</span>
+          <span class="mode-sub">จำลองขวดน้ำเกลือ: ดูดทิ้ง ➔ ฉีดเติม + GIR</span>
+        </div>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MAIN VIEWPORT -->
+  <main class="main-wrapper">
+
+    <!-- Mode 1 removed per ward nursing workflow (kept hidden container for compatibility) -->
+    <div id="mode1Panel" style="display: none !important;">
+      <input type="hidden" id="weightInput" value="10.0">
+      <span id="metricBsa"></span><span id="metricFluid24h"></span><span id="metricFluidHr"></span>
+      <div id="shortcutsContainer"></div><div id="categoryTabs"></div><input type="hidden" id="searchInput"><div id="drugGrid"></div><div id="resultContainer"></div>
+      <button id="btnStepMinus1"></button><button id="btnStepPlus1"></button><button id="btnStepPlus5"></button>
+    </div>
+
+    <!-- ====================================================================
+         MODE 2: RECONSTITUTION / DOSE TO VOLUME (WITH SYRINGE SIMULATION)
+         ==================================================================== -->
+    <div id="mode2Panel" class="panel-grid-2col">
+      <div class="clean-card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+          <span class="card-title">💉 เตรียมยาจาก Order แพทย์ (ตามคู่มือวอร์ด)</span>
+          <button class="btn-action secondary" style="min-height:30px; padding:0.2rem 0.7rem; font-size:0.78rem;" onclick="openPrepEditor()">✏️ แก้ไข / เพิ่มยา</button>
+        </div>
+        <div class="ow-grid">
+          <div class="ow-step">
+            <div class="ow-step-title"><span class="step-mini-badge">1</span> เลือกยา (23 โปรโตคอลวอร์ด)</div>
+            <input type="text" id="owDrugSearch" class="input-control" placeholder="🔍 ค้นหายา... เช่น PGS, Vanco, Mero" style="margin-bottom:0.35rem; font-size:0.84rem; min-height:34px;">
+            <select id="owDrug" class="input-control" style="margin-bottom:0.4rem;"></select>
+            <label class="form-label">ขวดยาที่มี</label>
+            <select id="owVialSel" class="input-control"></select>
+          </div>
+          <div class="ow-step">
+            <div class="ow-step-title"><span class="step-mini-badge">2</span> Order แพทย์ (ต่อครั้ง)</div>
+            <div style="display:flex; gap:0.4rem; align-items:center;">
+              <input type="number" id="owDose" class="input-control hero-input" step="any" style="flex:1;">
+              <span id="owUnitTag" class="version-tag" style="font-size:0.9rem;">U</span>
+            </div>
+          </div>
+          <div class="ow-step" id="owAdjustBox">
+            <div class="ow-step-title"><span class="step-mini-badge">3</span> ปรับตามหน้างาน</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.4rem;">
+              <div data-ow="batch"><label class="form-label">ความเข้มข้น /mL</label><input type="number" id="owTarget" class="input-control" step="any"></div>
+              <div data-ow="batch"><label class="form-label">ผสมชุดละ (mL)</label><input type="number" id="owBatch" class="input-control" step="any"></div>
+              <div data-ow="prime"><label class="form-label">ไล่สาย (mL)</label><input type="number" id="owPrimeMl" class="input-control" step="any"></div>
+              <div data-ow="minutes"><label class="form-label">ให้นาน (นาที)</label><input type="number" id="owMinutes" class="input-control" step="any"></div>
+            </div>
+          </div>
+        </div>
+        <div id="owResult" style="margin-top:0.85rem;"></div>
+      </div>
+
+      <details style="grid-column: 1 / -1;">
+        <summary style="cursor:pointer; font-weight:700; color:var(--text-muted); padding:0.4rem 0;">⚙️ ยาอื่น ๆ — คำนวณละลาย/ดูดยา (ขั้นสูง)</summary>
+        <div class="panel-grid-2col" style="margin-top:0.5rem;">
+      <aside class="sticky-sidebar">
+        <div class="clean-card">
+          <div class="card-header">
+            <span class="card-title">💊 ขนาดยาที่ต้องการสั่ง</span>
+            <span class="version-tag">Rx Dose</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="m2DoseInput">
+              <span>ขนาดยาที่ต้องการ (Desired Dose):</span>
+              <select id="m2UnitSelect" class="input-control" style="width: auto; min-height: 26px; padding: 0.1rem 0.45rem; font-size: 0.74rem; font-weight: 700;">
+                <option value="mg">mg (มิลลิกรัม)</option>
+                <option value="g">g (กรัม)</option>
+                <option value="mcg">mcg (ไมโครกรัม)</option>
+                <option value="Units">Units (U / IU)</option>
+                <option value="mU">mU (ล้านยูนิต / MU)</option>
+                <option value="mEq">mEq</option>
+                <option value="mmol">mmol</option>
+              </select>
+            </label>
+            <div class="hero-input-wrapper">
+              <input type="number" id="m2DoseInput" class="input-control hero-input" value="330" min="0.01" max="10000000" step="any">
+              <span id="m2DoseUnitTag" class="hero-unit-tag">mg</span>
+            </div>
+            <div id="m2DoseChips" class="chips-flex">
+              <button class="chip-btn" onclick="setM2Dose(100)">100 mg</button>
+              <button class="chip-btn" onclick="setM2Dose(250)">250 mg</button>
+              <button class="chip-btn" onclick="setM2Dose(330)">330 mg</button>
+              <button class="chip-btn" onclick="setM2Dose(500)">500 mg</button>
+              <button class="chip-btn" onclick="setM2Dose(1000)">1,000 mg</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="m2PresetSelect">เลือกขนาดขวดยาในคลัง (Stock Vial):</label>
+            <select id="m2PresetSelect" class="input-control"></select>
+          </div>
+
+          <div class="metrics-summary-card">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--text-dim); margin-bottom: 0.5rem; text-transform: uppercase;">
+              ขั้นที่ 1: ละลายขวดยาตั้งต้น (Reconstitution)
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 0.45rem;">
+              <div>
+                <label id="m2StockUnitLabel" class="form-label" style="font-size: 0.74rem;">ขนาดยา (mg)</label>
+                <input type="number" id="m2StockMg" class="input-control" value="1000" step="any">
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.74rem;">ชนิดตัวทำละลาย</label>
+                <select id="m2DiluentType" class="input-control" style="padding-left: 0.45rem; padding-right: 0.45rem; font-size: 0.8rem;">
+                  <option value="SWI">SWI (น้ำกลั่น)</option>
+                  <option value="0.9% NSS">0.9% NSS</option>
+                  <option value="D5W">D5W</option>
+                  <option value="ตัวทำละลายเฉพาะ">ตัวทำละลายเฉพาะ</option>
+                  <option value="ready">พร้อมใช้ (Amp/Vial)</option>
+                </select>
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.74rem;">ปริมาตรรวม (mL)</label>
+                <input type="number" id="m2TotalSolutionMl" class="input-control" value="10" step="0.5">
+              </div>
+            </div>
+
+            <div style="margin-top: 0.65rem; padding-top: 0.6rem; border-top: 1px dashed var(--border-color);">
+              <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.8rem; font-weight: 700; color: var(--primary);">
+                <input type="checkbox" id="m2UseStep2" style="width: 16px; height: 16px;">
+                <span>🧪 ขั้นที่ 2: เจือจางต่ออีกครั้ง (Secondary Dilution)</span>
+              </label>
+              <div id="m2Step2Box" style="display: none; margin-top: 0.5rem;">
+                <div style="margin-bottom: 0.45rem;">
+                  <label class="form-label" style="font-size: 0.74rem; color: var(--primary); font-weight: 700;">🎯 ความเข้มข้นสุดท้ายที่ต้องการ (Target Conc. ต่อ mL)</label>
+                  <input type="number" id="m2TargetConc" class="input-control" value="25000" placeholder="เช่น 25000 (U/mL) หรือ 5 (mg/mL)" step="any">
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 0.45rem;">
+                  <div>
+                    <label class="form-label" style="font-size: 0.74rem;">ดูดยามา (mL)</label>
+                    <input type="number" id="m2Step2DrawMl" class="input-control" value="2" step="any">
+                  </div>
+                  <div>
+                    <label class="form-label" style="font-size: 0.74rem;">เจือจางด้วย</label>
+                    <select id="m2Step2Diluent" class="input-control" style="padding-left: 0.45rem; padding-right: 0.45rem; font-size: 0.8rem;">
+                      <option value="0.9% NSS">0.9% NSS</option>
+                      <option value="D5W">D5W</option>
+                      <option value="SWI">SWI</option>
+                      <option value="Dextrose-Saline">Dextrose-Saline</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="form-label" style="font-size: 0.74rem;">up to (mL)</label>
+                    <input type="number" id="m2Step2FinalMl" class="input-control" value="40" step="any">
+                  </div>
+                </div>
+              </div>
+              <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-top: 0.45rem;">
+                <input type="checkbox" id="m2DoublePrime" style="width: 15px; height: 15px;">
+                <span>🫧 คำนวณดูดยา 2 เท่า (สำหรับไล่ Air สาย Extension tube)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <section>
+        <div id="m2ResultContainer" class="result-hero-card"></div>
+      </section>
+        </div>
+      </details>
+    </div>
+
+    <!-- ====================================================================
+         MODE 3: CUSTOM IV FLUID COMPOUNDING (WITH VIRTUAL IV BOTTLE)
+         ==================================================================== -->
+    <div id="mode3Panel" class="panel-grid-2col" style="display: none;">
+      <aside class="sticky-sidebar">
+        <div class="clean-card" style="padding: 1rem;">
+          <div class="card-header" style="margin-bottom: 0.75rem; padding-bottom: 0.4rem;">
+            <span class="card-title" style="font-size: 1.02rem;">
+              <span>⚡</span> <span>สั่งผสมสารน้ำด่วน (Express Mixing)</span>
+            </span>
+            <span class="version-tag" style="background: #e0f2fe; color: #0284c7; font-weight: 800;">Nurse-Proof</span>
+          </div>
+
+          <!-- STEP 1: DOCTOR'S ORDER EXPRESS CARDS -->
+          <div class="form-group" style="margin-bottom: 0.65rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem;">
+              <span style="font-size: 0.84rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 0.35rem;">
+                <span class="step-mini-badge">1</span> 📋 เลือกสูตรที่แพทย์สั่ง (Order):
+              </span>
+              <span style="font-size: 0.7rem; color: var(--primary); font-weight: 700;">แตะการ์ดเดียวจบ</span>
+            </div>
+
+            <!-- CATEGORY FILTER CHIPS -->
+            <div class="order-cat-filter">
+              <button type="button" class="order-cat-pill active" onclick="filterOrderCategory('all', this)">🌟 ทั้งหมด (9)</button>
+              <button type="button" class="order-cat-pill" onclick="filterOrderCategory('maint', this)">🍼 บำรุงรักษา (5)</button>
+              <button type="button" class="order-cat-pill" onclick="filterOrderCategory('nicu', this)">👶 ทารก/NICU (2)</button>
+              <button type="button" class="order-cat-pill" onclick="filterOrderCategory('bolus', this)">🚨 โหลดฉุกเฉิน (2)</button>
+            </div>
+            
+            <!-- GROUP 1: MAINTENANCE FLUIDS -->
+            <div class="order-group-section" id="groupOrderMaint">
+              <div class="order-group-header maint">
+                <span class="order-group-title">🍼 สารน้ำบำรุงรักษาทั่วไป (Maintenance)</span>
+                <span class="order-group-count">5 สูตร</span>
+              </div>
+              <div class="order-cards-grid">
+                <!-- D5NSS (Isotonic AAP 2018) -->
+                <button class="order-express-card" id="btnOrderD5NSS" onclick="selectExpressOrder('d5_nss')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">D5NSS (Isotonic)</span>
+                    <span class="order-card-star">🛡️</span>
+                  </div>
+                  <div class="order-card-sub">5%D 0.9% NaCl</div>
+                  <div class="order-card-tag">AAP 2018 (&gt;28 วัน–18 ปี)</div>
+                </button>
+
+                <!-- D5 in N/5 (เด็กเล็ก) -->
+                <button class="order-express-card" id="btnOrderD5N5" onclick="selectExpressOrder('d5_n5')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">D5 in N/5</span>
+                    <span class="order-card-star">🌟</span>
+                  </div>
+                  <div class="order-card-sub">5%D 0.18% NaCl</div>
+                  <div class="order-card-tag">เด็กเล็ก &lt; 10 kg / ทารก</div>
+                </button>
+
+                <!-- D5 in N/4 (วอร์ดเด็กทั่วไป) -->
+                <button class="order-express-card active" id="btnOrderD5N4" onclick="selectExpressOrder('d5_n4')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">D5 in N/4</span>
+                    <span class="order-card-star">🌟</span>
+                  </div>
+                  <div class="order-card-sub">5%D 0.225% NaCl</div>
+                  <div class="order-card-tag">สูตรวอร์ดเด็ก (ระวัง SIADH)</div>
+                </button>
+
+                <!-- D5 in N/3 (ท้องเสีย) -->
+                <button class="order-express-card" id="btnOrderD5N3" onclick="selectExpressOrder('d5_n3')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">D5 in N/3</span>
+                    <span class="order-card-star">💧</span>
+                  </div>
+                  <div class="order-card-sub">5%D 0.30% NaCl</div>
+                  <div class="order-card-tag">สูญเสียเกลือแร่ / ท้องเสีย</div>
+                </button>
+
+                <!-- D5 in N/2 (ชดเชยเกลือ) -->
+                <button class="order-express-card" id="btnOrderD5N2" onclick="selectExpressOrder('d5_n2')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">D5 in N/2</span>
+                    <span class="order-card-star">💧</span>
+                  </div>
+                  <div class="order-card-sub">5%D 0.45% NaCl</div>
+                  <div class="order-card-tag">เด็กโต / โซเดียมปกติ</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- GROUP 2: NEONATAL / NICU -->
+            <div class="order-group-section" id="groupOrderNicu">
+              <div class="order-group-header nicu">
+                <span class="order-group-title">👶 ทารกแรกเกิด &amp; น้ำตาลสูง (NICU)</span>
+                <span class="order-group-count">2 สูตร</span>
+              </div>
+              <div class="order-cards-grid">
+                <!-- 7.5% D in N/5 (NICU) -->
+                <button class="order-express-card" id="btnOrderD7_5N5" onclick="selectExpressOrder('d7_5_n5')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">7.5% D in N/5</span>
+                    <span class="order-card-star">👶</span>
+                  </div>
+                  <div class="order-card-sub">7.5%D 0.18% NaCl</div>
+                  <div class="order-card-tag">ทารกแรกเกิด / NICU</div>
+                </button>
+
+                <!-- 10% D in N/5 (NICU) -->
+                <button class="order-express-card" id="btnOrderD10N5" onclick="selectExpressOrder('d10_n5')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">10% D in N/5</span>
+                    <span class="order-card-star">👶</span>
+                  </div>
+                  <div class="order-card-sub">10%D 0.18% NaCl</div>
+                  <div class="order-card-tag">D10S/5 (NICU / GIR)</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- GROUP 3: EMERGENCY BOLUS -->
+            <div class="order-group-section" id="groupOrderBolus">
+              <div class="order-group-header bolus">
+                <span class="order-group-title">🚨 โหลดฉุกเฉิน &amp; กู้ชีพ (IV Bolus)</span>
+                <span class="order-group-count">2 สูตร</span>
+              </div>
+              <div class="order-cards-grid">
+                <!-- 0.9% NSS Bolus -->
+                <button class="order-express-card" id="btnOrderNSSBolus" onclick="selectExpressOrder('nss_bolus')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">0.9% NSS Bolus</span>
+                    <span class="order-card-star">⚡</span>
+                  </div>
+                  <div class="order-card-sub">Normal Saline โหลด IV</div>
+                  <div class="order-card-tag alert-tag">Resuscitation กู้ชีพ</div>
+                </button>
+
+                <!-- 3% NaCl Bolus -->
+                <button class="order-express-card" id="btnOrderNacl3" onclick="selectExpressOrder('nacl_3pct')">
+                  <div class="order-card-header">
+                    <span class="order-card-name">3% NaCl Bolus</span>
+                    <span class="order-card-star">⚠️</span>
+                  </div>
+                  <div class="order-card-sub">Hypertonic Saline</div>
+                  <div class="order-card-tag danger-tag">แก้ Na ต่ำ / ชัก</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Toggle for Other / Custom Formula -->
+            <button id="btnToggleCustomM3" class="btn-more-recipes" onclick="toggleCustomM3Panel()">
+              <span>⚙️ สั่งสูตรอื่น ๆ / กำหนด % เอง (D/W %, NaCl %)</span>
+              <span id="customM3Arrow">▼</span>
+            </button>
+          </div>
+
+          <!-- COLLAPSIBLE CUSTOM / ADVANCED PANEL -->
+          <div id="m3CustomAccordion" style="display: none; background: var(--bg-card-subtle); padding: 0.75rem; border-radius: var(--radius-md); margin-bottom: 0.75rem; border: 1.5px solid var(--border-color);">
+            <div style="font-size: 0.8rem; font-weight: 800; color: var(--primary); margin-bottom: 0.45rem; display: flex; align-items: center; gap: 0.35rem;">
+              <span>⚙️</span> <span>ระบุความเข้มข้นพิเศษ (Custom Formula):</span>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.45rem;">
+              <div>
+                <label class="form-label" style="font-size: 0.73rem; font-weight: 700;">% Dextrose ที่ต้องการ</label>
+                <input type="number" id="m3CustomDexInput" class="input-control" value="7.5" step="0.5" min="0" max="50" placeholder="เช่น 7.5">
+                <div style="margin-top: 0.35rem; display: flex; gap: 0.2rem; flex-wrap: wrap;">
+                  <button type="button" class="chip-btn" onclick="setCustomDexQuick(5)">5%</button>
+                  <button type="button" class="chip-btn" onclick="setCustomDexQuick(7.5)">7.5%</button>
+                  <button type="button" class="chip-btn" onclick="setCustomDexQuick(10)">10%</button>
+                  <button type="button" class="chip-btn" onclick="setCustomDexQuick(12.5)">12.5%</button>
+                </div>
+              </div>
+              <div>
+                <label class="form-label" style="font-size: 0.73rem; font-weight: 700;">% NaCl ที่ต้องการ</label>
+                <input type="number" id="m3CustomNaInput" class="input-control" value="0.225" step="0.005" min="0" max="30" placeholder="เช่น 0.225">
+                <div style="margin-top: 0.35rem; display: flex; gap: 0.2rem; flex-wrap: wrap;">
+                  <button type="button" class="chip-btn" onclick="setCustomNaQuick(0.18)">N/5</button>
+                  <button type="button" class="chip-btn" onclick="setCustomNaQuick(0.225)">N/4</button>
+                  <button type="button" class="chip-btn" onclick="setCustomNaQuick(0.3)">N/3</button>
+                  <button type="button" class="chip-btn" onclick="setCustomNaQuick(0.45)">N/2</button>
+                  <button type="button" class="chip-btn" onclick="setCustomNaQuick(0.9)">NSS</button>
+                </div>
+              </div>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--text-dim); margin-bottom: 0.45rem;">
+              💡 ตัวอย่าง: 7.5% D/W in N/4 (0.225% NaCl) หรือ 12.5% Dextrose (สาย Central line)
+            </div>
+            <button class="btn-action primary" style="width: 100%; font-size: 0.8rem; min-height: 38px; padding: 0.4rem;" onclick="applyCustomM3Formula()">
+              ⚡ คำนวณสูตรพิเศษนี้
+            </button>
+          </div>
+
+          <!-- STEP 2: WARD STOCK METHOD (1-CLICK) -->
+          <div id="wardStockSection" class="form-group" style="margin-bottom: 0.75rem; background: var(--bg-card-subtle); padding: 0.7rem; border-radius: var(--radius-md); border: 1.5px solid var(--border-color);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+              <span style="font-size: 0.84rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 0.35rem;">
+                <span class="step-mini-badge">2</span> 🏥 ในตู้ยาวอร์ดมีสารน้ำอะไร?:
+              </span>
+              <span style="font-size: 0.7rem; color: #059669; font-weight: 800;">✓ ป้องกันเลือกผิดคู่</span>
+            </div>
+
+            <div id="stockMethodButtonsContainer" class="stock-methods-list">
+              <!-- Dynamically populated buttons for the selected order -->
+            </div>
+          </div>
+
+          <!-- STEP 3: VOLUME & KCL BUTTONS -->
+          <div class="form-group" style="margin-bottom: 0.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+              <span style="font-size: 0.84rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 0.35rem;">
+                <span class="step-mini-badge">3</span> 💧 ปริมาตรขวด &amp; เติม KCl:
+              </span>
+            </div>
+
+            <!-- Volume Buttons -->
+            <div style="margin-bottom: 0.55rem;">
+              <div style="font-size: 0.74rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.25rem;">ขนาดขวดที่ต้องการสั่ง:</div>
+              <div class="vol-btn-grid">
+                <button id="btnVol100" class="vol-touch-btn active" onclick="setM3Volume(100)">
+                  <span class="vol-main-text">100 mL</span>
+                  <span class="vol-sub-text">NICU</span>
+                </button>
+                <button id="btnVol250" class="vol-touch-btn" onclick="setM3Volume(250)">
+                  <span class="vol-main-text">250 mL</span>
+                  <span class="vol-sub-text">ขวดกลาง</span>
+                </button>
+                <button id="btnVol500" class="vol-touch-btn" onclick="setM3Volume(500)">
+                  <span class="vol-main-text">500 mL</span>
+                  <span class="vol-sub-text">มาตรฐาน</span>
+                </button>
+                <button id="btnVol1000" class="vol-touch-btn" onclick="setM3Volume(1000)">
+                  <span class="vol-main-text">1,000 mL</span>
+                  <span class="vol-sub-text">ขวดใหญ่</span>
+                </button>
+              </div>
+              <input type="hidden" id="m3VolumeInput" value="100">
+            </div>
+
+            <!-- KCl Buttons -->
+            <div>
+              <div style="font-size: 0.74rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.25rem;">ฉีดเติม Potassium Chloride (KCl 2 mEq/mL):</div>
+              <div class="kcl-btn-grid">
+                <button id="btnKcl0" class="kcl-touch-btn active" onclick="setM3Kcl(0)">
+                  <span class="kcl-main-text">ไม่เติม</span>
+                  <span class="kcl-sub-text">0 mEq</span>
+                </button>
+                <button id="btnKcl1" class="kcl-touch-btn" onclick="setM3Kcl(1)">
+                  <span class="kcl-main-text">1 mEq/100mL</span>
+                  <span class="kcl-sub-text">10 mEq/L</span>
+                </button>
+                <button id="btnKcl2" class="kcl-touch-btn" onclick="setM3Kcl(2)">
+                  <span class="kcl-main-text">2 mEq/100mL</span>
+                  <span class="kcl-sub-text">20 mEq/L</span>
+                </button>
+                <button id="btnKcl4" class="kcl-touch-btn" onclick="setM3Kcl(4)">
+                  <span class="kcl-main-text">4 mEq/100mL</span>
+                  <span class="kcl-sub-text">40 mEq/L (สูงสุด)</span>
+                </button>
+              </div>
+              <input type="hidden" id="m3KclSelect" value="0">
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <section>
+        <div id="m3ResultContainer" class="result-hero-card"></div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- FOOTER CREDIT -->
+  <footer class="app-footer" style="text-align: center; padding: 0.65rem 1rem 1rem 1rem; color: var(--text-dim); font-size: 0.72rem; border-top: 1px solid var(--border-color); margin-top: 0.75rem;">
+    <div style="display: flex; align-items: center; justify-content: center; gap: 0.35rem; opacity: 0.85;">
+      <span>🩺</span>
+      <span>พัฒนาและเรียบเรียงโดย <strong>นายแพทย์ชวภณ  งามเจริญ</strong></span>
+    </div>
+    <div style="font-size: 0.65rem; opacity: 0.65; margin-top: 0.15rem;">
+      Pediatric Drug Dose &amp; IV Fluid Compounding System • For Clinical Reference
+    </div>
+  </footer>
+
+
+  <!-- ====================================================================
+       MODAL: CUSTOM DRUG & FLUID MANAGER
+       ==================================================================== -->
+  <div id="customModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border-color);">
+        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem;">
+          <span>⚡</span> <span>จัดการสูตรสารน้ำ (IV Fluid Formulas)</span>
+        </h3>
+        <button class="btn-stepper" style="width: 36px; height: 36px;" onclick="closeCustomModal()">✕</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; margin-bottom: 1.25rem; background: var(--bg-card-subtle); padding: 0.35rem; border-radius: var(--radius-md);">
+        <button id="btnCustomTabDrug" class="chip-btn" style="display: none;" onclick="switchCustomTab('drug')">💉 เพิ่มยาใหม่</button>
+        <button id="btnCustomTabFluid" class="chip-btn active" style="text-align: center; border-radius: var(--radius-sm);" onclick="switchCustomTab('fluid')">⚡ เพิ่มสูตรสารน้ำใหม่</button>
+        <button id="btnCustomTabList" class="chip-btn" style="text-align: center; border-radius: var(--radius-sm);" onclick="switchCustomTab('list')">📋 สูตรสารน้ำทั้งหมด (<span id="customCountBadge">0</span>)</button>
+      </div>
+
+      <!-- FORM 1: ADD DRUG -->
+      <div id="customDrugForm">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">ชื่อยา (Drug Name) *</label>
+            <input type="text" id="cDrugName" class="input-control" placeholder="เช่น Meropenem 1g">
+          </div>
+          <div class="form-group">
+            <label class="form-label">หมวดหมู่ (Category)</label>
+            <select id="cDrugCat" class="input-control">
+              <option value="antibiotics">ยาปฏิชีวนะ (Antibiotics)</option>
+              <option value="emergency">ยาฉุกเฉิน & IV Drip</option>
+              <option value="antipyretic">ยาแก้ไข้-แก้ปวด-ระบบหายใจ</option>
+              <option value="electrolyte">สารน้ำ & แก้เกลือแร่</option>
+              <option value="neonate">ยาและสารน้ำทารกแรกเกิด</option>
+              <option value="gi_other">ทางเดินอาหาร & Antidote</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">ชื่อสามัญ (Generic Name)</label>
+            <input type="text" id="cDrugGeneric" class="input-control" placeholder="เช่น Meropenem Sodium">
+          </div>
+          <div class="form-group">
+            <label class="form-label">ข้อบ่งใช้ (Indication)</label>
+            <input type="text" id="cDrugIndication" class="input-control" placeholder="เช่น Sepsis, Meningitis">
+          </div>
+        </div>
+
+        <div class="metrics-summary-card" style="margin-bottom: 1rem;">
+          <div style="font-size: 0.78rem; font-weight: 700; color: var(--primary); margin-bottom: 0.5rem;">🧪 ขนาดยาขวดตั้งต้น &amp; ชนิดสารน้ำทำละลาย (Stock Vial / Ampoule Conc):</div>
+          <div style="display: grid; grid-template-columns: 1.35fr 1.25fr 0.9fr; gap: 0.5rem;">
+            <div>
+              <label class="form-label" style="font-size: 0.75rem;">ขนาดตัวยา &amp; หน่วย</label>
+              <div style="display: flex; gap: 0.3rem;">
+                <input type="number" id="cDrugVialMg" class="input-control" value="1000" step="any" style="flex: 1; min-width: 0;">
+                <select id="cDrugStockUnit" class="input-control" style="width: 84px; padding-left: 0.35rem; padding-right: 0.35rem; font-weight: 700; font-size: 0.8rem;" onchange="syncCustomDoseUnitOptions()">
+                  <option value="mg">mg</option>
+                  <option value="g">g</option>
+                  <option value="mcg">mcg</option>
+                  <option value="Units">Units (U)</option>
+                  <option value="mU">mU (ล้าน U)</option>
+                  <option value="mEq">mEq</option>
+                  <option value="mmol">mmol</option>
+                  <option value="mL">mL</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 0.75rem;">ชนิดสารน้ำทำละลาย (Diluent)</label>
+              <select id="cDrugDiluent" class="input-control" onchange="toggleCustomDiluentInput()">
+                <option value="SWI">SWI (น้ำกลั่นปราศจากเชื้อ)</option>
+                <option value="0.9% NSS">0.9% NSS (Normal Saline)</option>
+                <option value="D5W">D5W (5% Dextrose)</option>
+                <option value="D10W">D10W (10% Dextrose)</option>
+                <option value="LRS">Ringer Lactate (LRS)</option>
+                <option value="1% Lidocaine (IM)">1% Lidocaine (สำหรับฉีด IM)</option>
+                <option value="ตัวทำละลายเฉพาะของบริษัท">ตัวทำละลายเฉพาะของบริษัท</option>
+                <option value="ready">สารละลายพร้อมใช้ (ไม่ต้องละลายผง)</option>
+                <option value="custom">✏️ พิมพ์ระบุสารน้ำอื่นเอง...</option>
+              </select>
+            </div>
+            <div>
+              <label id="cDrugUpToLabel" class="form-label" style="font-size: 0.75rem;">เติม up to (mL)</label>
+              <input type="number" id="cDrugUpToMl" class="input-control" value="10" step="any">
+            </div>
+          </div>
+          <div id="cDrugCustomDiluentWrap" style="display: none; margin-top: 0.5rem;">
+            <label class="form-label" style="font-size: 0.74rem;">ระบุชื่อสารน้ำทำละลาย:</label>
+            <input type="text" id="cDrugDiluentCustom" class="input-control" placeholder="เช่น 0.45% NaCl, Bacteriostatic Water, น้ำเชื่อมกระสายยา...">
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">ขนาดยาต่อครั้ง <span style="font-weight:400;color:var(--text-dim);">(เว้นว่างได้)</span></label>
+            <input type="number" id="cDrugDefaultDose" class="input-control" value="" placeholder="เว้นว่างได้ (กรอกตอนดูดยา)" step="any">
+          </div>
+          <div class="form-group">
+            <label class="form-label">รูปแบบการคำนวณ</label>
+            <select id="cDrugDoseUnit" class="input-control">
+              <option value="per_dose">คำนวณต่อครั้ง (กรอก Dose สั่งเองใน Mode 2)</option>
+              <option value="mg/kg/dose">mg/kg/dose (ต่อครั้งตามน้ำหนัก)</option>
+              <option value="mcg/kg/min">mcg/kg/min (IV Drip)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">ความถี่ / วิธีฉีด (Frequency & Route)</label>
+          <input type="text" id="cDrugFrequency" class="input-control" placeholder="เช่น IV drip 30 นาที ทุก 8 ชั่วโมง">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">ความคงตัว / คำเตือน (Stability & Warnings)</label>
+          <input type="text" id="cDrugStability" class="input-control" placeholder="เช่น คงตัว 3 ชม. ในอุณหภูมิห้อง">
+        </div>
+
+        <div style="display:flex; gap:0.5rem;"><button id="btnSaveDrug" class="btn-action primary" style="flex:1; justify-content: center;" onclick="saveCustomDrug()">💾 บันทึกยาใหม่เข้าสู่ระบบ</button><button id="btnCancelEditDrug" class="btn-action secondary" style="display:none;" onclick="cancelCustomEdit()">ยกเลิกการแก้ไข</button></div>
+      </div>
+
+      <!-- FORM 2: ADD IV FLUID PRESET -->
+      <div id="customFluidForm" style="display: none;">
+        <div class="form-group">
+          <label class="form-label">ชื่อสูตรสารน้ำ (Fluid Name) *</label>
+          <input type="text" id="cFluidName" class="input-control" placeholder="เช่น D7.5S/4 (7.5% Dextrose in 0.225% NaCl)">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">หมวดหมู่ (Group)</label>
+          <select id="cFluidGroup" class="input-control">
+            <option value="👶 ทารกแรกเกิด / NICU Custom Fluids">👶 ทารกแรกเกิด / NICU Custom Fluids</option>
+            <option value="🍼 สารน้ำเด็กมาตรฐาน (Standard Maintenance)">🍼 สารน้ำเด็กมาตรฐาน (Standard Maintenance)</option>
+            <option value="⚡ เกลือแร่ NaCl & Hypertonic Saline">⚡ เกลือแร่ NaCl & Hypertonic Saline</option>
+            <option value="🍬 Dextrose ความเข้มข้นพิเศษ">🍬 Dextrose ความเข้มข้นพิเศษ</option>
+          </select>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">ขวดสารน้ำตั้งต้น (Base Fluid)</label>
+            <input type="text" id="cFluidBase" class="input-control" value="D5W (5% Dextrose)">
+          </div>
+          <div class="form-group">
+            <label class="form-label">สารน้ำ/เกลือแร่ที่ดูดฉีดเติม</label>
+            <input type="text" id="cFluidFortify" class="input-control" value="0.9% NaCl">
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">สัดส่วนขวดตั้งต้น % (Ratio Base)</label>
+            <input type="number" id="cFluidRatioBase" class="input-control" value="75">
+          </div>
+          <div class="form-group">
+            <label class="form-label">สัดส่วนที่เติม % (Ratio Fortify)</label>
+            <input type="number" id="cFluidRatioDiluent" class="input-control" value="25">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">คำเตือน / เส้นทางสารน้ำ (Route / Alert)</label>
+          <input type="text" id="cFluidRoute" class="input-control" value="Peripheral Line">
+        </div>
+
+        <div style="display:flex; gap:0.5rem;"><button id="btnSaveFluid" class="btn-action primary" style="flex:1; justify-content: center;" onclick="saveCustomFluid()">💾 บันทึกสูตรสารน้ำใหม่</button><button id="btnCancelEditFluid" class="btn-action secondary" style="display:none;" onclick="cancelCustomEdit()">ยกเลิกการแก้ไข</button></div>
+      </div>
+
+      <!-- LIST OF USER ADDED CUSTOM ITEMS -->
+      <div id="customListView" style="display: none;">
+        <div id="customItemsContainer" style="max-height: 400px; overflow-y: auto;"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       MODAL: USER MANUAL & CLINICAL GUIDE
+       ==================================================================== -->
+  <div id="helpModal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box" style="max-width: 720px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--border-color);">
+        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem; margin: 0;">
+          <span>📖</span> <span>คู่มือการใช้งานระบบ (PedsDose &amp; IV Fluid Pro)</span>
+        </h3>
+        <button class="btn-stepper" style="width: 36px; height: 36px;" onclick="closeHelpModal()">✕</button>
+      </div>
+
+      <div style="font-size: 0.86rem; color: var(--text-main); line-height: 1.6; max-height: 70vh; overflow-y: auto; padding-right: 0.5rem;">
+        <div style="background: var(--bg-card-subtle); padding: 0.75rem 1rem; border-radius: 8px; border-left: 4px solid var(--primary); margin-bottom: 1rem;">
+          <div style="font-weight: 800; color: var(--primary); margin-bottom: 0.2rem;">🩺 พัฒนาและเรียบเรียงโดย: นายแพทย์ชวภณ  งามเจริญ</div>
+          <div style="font-size: 0.75rem; color: var(--text-muted);">ระบบช่วยคำนวณและผสมยาเด็กมาตรฐาน เพื่อลดความคลาดเคลื่อนทางยา (Medication Errors)</div>
+        </div>
+
+        <h4 style="color: var(--primary); font-size: 0.95rem; margin-top: 1rem; margin-bottom: 0.4rem;">🧪 แท็บที่ 1: เตรียมยาฉีดจาก Order (23 โปรโตคอลคู่มือวอร์ด)</h4>
+        <ul style="padding-left: 1.25rem; margin-bottom: 0.75rem;">
+          <li><strong>ขั้นที่ 1 — เลือกยาและขนาดขวด:</strong> พิมพ์ค้นหาชื่อยาในช่อง <code>🔍 ค้นหายา...</code> (รองรับครบ 23 โปรโตคอลวอร์ด เช่น PGS, Ampicillin, Cefotaxime, Ceftazidime, Amikacin, Cloxacillin, Unasyn, Colistin, Meropenem, Vancomycin, Gentamicin, Levofloxacin, Acyclovir, Aminophylline, Adrenaline, Dobutamine, Dopamine, Midazolam, Morphine, Phenobarbital, Small Dose)</li>
+          <li><strong>ขั้นที่ 2 — กรอก Order แพทย์ (ต่อครั้ง):</strong> พิมพ์ขนาดยาที่แพทย์สั่ง ระบบจะคำนวณขั้นตอนเตรียมยา <strong>1 ➔ 2 ➔ 3 ➔ 4</strong> อัตโนมัติ (ละลายผงยา ➔ ผสมเป็นชุดใน Syringe ➔ ดูดยาเต็ม Syringe เผื่อไล่สาย Extension ➔ ตั้ง Syringe Driver Total mL &amp; Rate mL/hr)</li>
+          <li><strong>🚨 จุดเตือนสำคัญ (Safety Alert):</strong> แถบสีแดงแสดงข้อห้ามวิกฤตของยาแต่ละตัวทันที (เช่น ห้าม IV push, ห้ามแช่ตู้เย็น, ห้ามผสมสารละลายด่าง, ระวัง Red-man syndrome)</li>
+          <li><strong>🧮 ดูวิธีคำนวณ &amp; โหมดขั้นสูง:</strong> กดเปิด <code>🧮 ดูวิธีคำนวณ</code> เพื่อทวนสอบสูตร หรือเปิด <code>⚙️ ยาอื่น ๆ (ขั้นสูง)</code> สำหรับคำนวณแบบปรับละเอียดเอง</li>
+        </ul>
+
+        <h4 style="color: var(--primary); font-size: 0.95rem; margin-top: 1rem; margin-bottom: 0.4rem;">⚡ แท็บที่ 2: ผสมสารน้ำเกลือแร่ (45 สูตร + ขวดจำลอง &amp; GIR)</h4>
+        <ul style="padding-left: 1.25rem; margin-bottom: 0.75rem;">
+          <li><strong>เลือกสูตรด่วน (Express Mixing):</strong> รองรับทั้ง Isotonic Maintenance (<code>D5NSS</code> ตาม AAP 2018), <code>D5 in N/5–N/2</code>, สูตร NICU 3-Way (<code>7.5% D</code>, <code>10% D in N/5</code> ได้น้ำตาล 10% เต็ม), <code>0.9% NSS Bolus</code> และ <code>3% NaCl</code></li>
+          <li><strong>เลือกขนาดขวด &amp; เติม KCl:</strong> ปริมาตรเริ่มต้น <strong>100 mL</strong> และ <strong>ไม่เติม KCl (0 mEq)</strong> (แจ้งเตือน High-Alert KCl อัตโนมัติเมื่อเติม KCl และเตือนขีดจำกัดสาย Peripheral ที่ 40 mEq/L)</li>
+          <li><strong>คำนวณ GIR อัตโนมัติ:</strong> กรอกน้ำหนักผู้ป่วยที่ช่อง <code>👶 น้ำหนัก (kg)</code> ด้านบนสุด ระบบจะคำนวณค่า <strong>GIR (mg/kg/min)</strong> จาก % Dextrose สุทธิจริงทันที</li>
+          <li><strong>🛡️ Checklist &amp; ฉลากติดขวด:</strong> แตะติ๊กถูกทีละขั้นขณะผสมสารน้ำ และกด <strong>🖨️ พิมพ์ฉลากติดขวด</strong> หรือคัดลอกลง EMR ได้ทันที</li>
+        </ul>
+
+        <h4 style="color: var(--primary); font-size: 0.95rem; margin-top: 1rem; margin-bottom: 0.4rem;">➕ การเพิ่ม / แก้ไขยาและสูตรสารน้ำของโรงพยาบาล</h4>
+        <ul style="padding-left: 1.25rem; margin-bottom: 0.75rem;">
+          <li>กดปุ่ม <strong>"➕ เพิ่มยา/สารน้ำ"</strong> ที่มุมขวาบน (หรือปุ่ม <strong>"✏️ แก้ไข / เพิ่มยา"</strong>) เพื่อปรับแต่งขนาดขวด วิธีเจือจาง หรือเพิ่มยาใหม่ให้ตรงกับคลังยาของโรงพยาบาล</li>
+          <li>ข้อมูลที่แก้ไขจะบันทึกในเครื่องอัตโนมัติ (ออฟไลน์ 100%) และสามารถกด <strong>↺ คืนค่ามาตรฐาน</strong> กลับเป็นสูตรเดิมได้ตลอดเวลา</li>
+        </ul>
+
+        <div style="background: #fef3c7; color: #92400e; padding: 0.75rem; border-radius: 6px; font-size: 0.78rem; margin-top: 1rem; line-height: 1.5; border: 1px solid #f59e0b;">
+          ⚠️ <strong>ข้อควรระวังทางการแพทย์ (Clinical Pearls):</strong><br>
+          • สารน้ำที่มี Dextrose &gt; 12.5%, NaCl &gt; 3% หรือ KCl &gt; 40 mEq/L ต้องบริหารผ่านสายหลอดเลือดดำส่วนกลาง (Central Line) เท่านั้น<br>
+          • ยาความเสี่ยงสูง (High-Alert Medications เช่น KCl, Heparin, Adrenaline, Dopamine, Dobutamine, Fentanyl, Morphine) ต้องให้พยาบาล 2 ท่านตรวจสอบซ้ำ (Independent Double-Check) ทุกครั้งก่อนให้ผู้ป่วย
+        </div>
+      </div>
+
+      <div style="margin-top: 1.25rem; text-align: right; border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
+        <button class="btn-action primary" style="padding: 0.5rem 1.5rem;" onclick="closeHelpModal()">เข้าใจแล้ว / ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       APPLICATION JAVASCRIPT ENGINE WITH VISUAL RENDERERS
+       ==================================================================== -->
+  <script src="js/utils.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/calculators.js"></script>
+  <script src="js/visuals.js"></script>
+  <script src="js/prep-protocols.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/order-wizard.js"></script>
+</body>
+</html>
